@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#20221F</color>
+    <color name="widget_card">#2A2D28</color>
+    <color name="widget_border">#323530</color>
+    <color name="widget_text_primary">#F2EFEA</color>
+    <color name="widget_text_secondary">#A7A299</color>
+    <color name="widget_sage">#72B38F</color>
+    <color name="widget_sage_bg">#293D32</color>
+    <color name="widget_terracotta">#E89576</color>
+    <color name="widget_terracotta_bg">#3E2C25</color>
+    <color name="widget_item_bg">#2A2D28</color>
+</resources>

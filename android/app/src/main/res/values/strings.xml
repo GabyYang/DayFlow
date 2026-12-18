@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_medium_name">DayFlow · 今日概览清单 (4×2)</string>
+    <string name="widget_medium_desc">展示今日日期、任务与习惯双进度，并支持在桌面直接勾选待办与快捷新建</string>
+    <string name="widget_small_name">DayFlow · 极简进度卡 (2×2)</string>
+    <string name="widget_small_desc">小巧展示今日任务完成率、习惯打卡进度与连续打卡天数</string>
+</resources>
