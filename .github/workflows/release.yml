@@ -1,0 +1,105 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Manual build tag label (used only for APK naming; does not publish a Release)'
+        required: false
+        default: 'manual'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+          cache: true
+
+      - name: Ensure Android SDK 37 & Build-Tools 37.0.0
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Use official Gradle & Maven repositories in CI
+        run: |
+          # Local repo keeps China mirrors for faster local dev; switch to official sources on GitHub runners
+          sed -i 's|mirrors.cloud.tencent.com/gradle/|services.gradle.org/distributions/|g' android/gradle/wrapper/gradle-wrapper.properties
+          sed -i '/maven\.aliyun\.com/d' android/settings.gradle.kts android/build.gradle.kts
+          # Keep Gradle heap conservative to avoid OOM on standard runners
+          sed -i 's|-Xmx8G -XX:MaxMetaspaceSize=4G|-Xmx4G -XX:MaxMetaspaceSize=2G|g' android/gradle.properties
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run unit tests
+        run: flutter test
+
+      - name: Determine version & build metadata
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            BUILD_NAME="${TAG#v}"
+          else
+            TAG="${INPUT_TAG:-manual}"
+            BUILD_NAME="$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)"
+          fi
+          # Offset by +1 so builds after v1.0.0 (versionCode 1) strictly increase
+          BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1))
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "build_name=${BUILD_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=DayFlow-${TAG}-android.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Build Android Release APK
+        run: |
+          flutter build apk --release \
+            --build-name="${{ steps.meta.outputs.build_name }}" \
+            --build-number="${{ steps.meta.outputs.build_number }}"
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "build/app/outputs/flutter-apk/${{ steps.meta.outputs.apk_name }}"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.apk_name }}
+          path: build/app/outputs/flutter-apk/${{ steps.meta.outputs.apk_name }}
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: DayFlow ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: build/app/outputs/flutter-apk/${{ steps.meta.outputs.apk_name }}
